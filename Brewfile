@@ -16,6 +16,7 @@ brew "netlify-cli" # deploys the static marketing site
 brew "flyctl"      # fly.io CLI — deploys the client apps (portal, admin, site)
 brew "ffmpeg"      # media transcoding — also yt-dlp's mux/encode backend
 brew "yt-dlp"      # video/audio downloader
+brew "uv"          # Python tool installer — installs spotdl (not in Homebrew) into ~/.local/bin
 brew "imagemagick" # image processing for brand assets — peer to ffmpeg
 brew "jq"          # JSON on the CLI (op / gh api / curl pipelines)
 brew "ripgrep"     # fast recursive code search across the monorepos

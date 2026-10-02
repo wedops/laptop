@@ -133,7 +133,23 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 7. Codesaver — passive code screensaver
+# 7. spotDL — Spotify links to tagged MP3s
+# ---------------------------------------------------------------------------
+#
+# spotDL reads a Spotify track/album/playlist's metadata, finds the matching
+# audio on YouTube Music and downloads it with yt-dlp + ffmpeg (both from the
+# Brewfile). It's a Python tool with no Homebrew formula, so uv installs it into
+# its own environment and links the `spotdl` command into ~/.local/bin.
+
+if command -v spotdl >/dev/null 2>&1 || [ -x "$HOME/.local/bin/spotdl" ]; then
+  fancy_echo "spotDL already installed — skipping (run 'uv tool upgrade spotdl' to upgrade)."
+else
+  fancy_echo "Installing spotDL…"
+  uv tool install spotdl
+fi
+
+# ---------------------------------------------------------------------------
+# 8. Codesaver — passive code screensaver
 # ---------------------------------------------------------------------------
 #
 # A small local tool that page-flips through a folder of source with syntax
@@ -153,7 +169,7 @@ if [ -d "$CODESAVER" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 8. SSH via the 1Password agent
+# 9. SSH via the 1Password agent
 # ---------------------------------------------------------------------------
 #
 # Two pieces so git uses your vault-stored key (biometric approval, no private

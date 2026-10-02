@@ -24,11 +24,13 @@ You'll be asked for your macOS password once. It's safe to run more than once �
   - `netlify-cli` — deploys the static marketing site
   - `orbstack` — Docker engine (provides the `docker` CLI)
   - `ffmpeg`, `yt-dlp` — media transcoding / downloads
+  - `uv` — Python tool installer (used for spotDL)
   - `1password` + `1password-cli` — secrets & SSH via `op` (see below); the app also bundles the Safari extension
   - `zed`, `zoom`
 - Wires `mise`, `starship`, `direnv`, and keg-only `libpq` (so `psql`/`pg_dump` are on `PATH`) into `~/.zshrc` (only if not already there)
 - Provisions **Node** via mise (latest LTS — Node 24+, what the repos require)
 - Installs **Claude Code** via Anthropic's native installer (into `~/.local/bin`)
+- Installs **spotDL** via `uv tool install` (Spotify links → tagged MP3s, matched on YouTube Music and downloaded with yt-dlp)
 - Installs **[codesaver](codesaver/)** — a passive code screensaver that page-flips through a folder of source with syntax highlighting; symlinks the `codesaver` command onto `PATH` and fetches its (offline) highlight.js assets
 - Points `~/.ssh/config` at the **1Password SSH agent** (so `git` uses your vault-stored key)
 
