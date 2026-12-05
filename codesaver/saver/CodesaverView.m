@@ -161,6 +161,15 @@ static NSString *WEDContained(NSString *base, NSString *rel) {
 
 #pragma mark - web view that leaves input to the screen saver engine
 
+// Private WKWebView switch (WebKit's WKWebViewPrivate.h). legacyScreenSaver draws
+// into a window macOS reports as occluded, so WebKit treats the page as hidden: it
+// freezes CSS transitions (the code's fade-in never leaves opacity 0, leaving only
+// the file name on screen) and throttles timers. Turning occlusion detection off
+// keeps the page visible.
+@interface WKWebView (WEDPrivate)
+- (void)_setWindowOcclusionDetectionEnabled:(BOOL)enabled;
+@end
+
 @interface WEDPassiveWebView : WKWebView
 @end
 
@@ -219,6 +228,9 @@ static NSString *WEDContained(NSString *base, NSString *rel) {
   _web = [[WEDPassiveWebView alloc] initWithFrame:self.bounds configuration:cfg];
   _web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   @try { [_web setValue:@NO forKey:@"drawsBackground"]; } @catch (NSException *e) {}  // no white flash
+  if ([_web respondsToSelector:@selector(_setWindowOcclusionDetectionEnabled:)]) {
+    [_web _setWindowOcclusionDetectionEnabled:NO];
+  }
   [self addSubview:_web];
   NSString *page = self.isPreview ? @"codesaver://app/?saver=1&preview=1" : @"codesaver://app/?saver=1";
   [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:page]]];

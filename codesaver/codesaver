@@ -54,6 +54,9 @@ case "${1:-}" in
     shift
     if [ $# -gt 0 ]; then set_folder "$1"; fi
     "$DIR/saver/build.sh"
+    # A running legacyScreenSaver keeps the old build loaded; quit it so the next
+    # start (or the System Settings preview) loads this one. macOS relaunches it.
+    killall legacyScreenSaver 2>/dev/null || true
     describe_folder
     echo "Turn it on: System Settings → Screen Saver → Codesaver (under Other)."
     exit 0 ;;

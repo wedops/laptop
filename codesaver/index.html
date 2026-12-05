@@ -197,6 +197,10 @@ async function showPage(rel, lang, lines, start, count, pageIdx, pageTotal) {
   pathEl.textContent = rel;
   progEl.textContent = pageTotal > 1 ? `${pageIdx}/${pageTotal}` : '';
 
+  // A page WebKit thinks is hidden freezes CSS transitions, so the fade-in would
+  // never leave opacity 0. Show it outright then (the saver normally stops WebKit
+  // from thinking that; this covers the day that private switch goes away).
+  wrap.style.transitionDuration = document.hidden ? '0s' : '';
   wrap.classList.add('show');
   await interruptibleHold(PAGE_HOLD_MS);
   wrap.classList.remove('show');
