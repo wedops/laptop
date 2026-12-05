@@ -22,6 +22,7 @@ You'll be asked for your macOS password once. It's safe to run more than once �
   - `redis` — local Redis for `@wedops/zeus-redis` and dependents
   - `libpq` — Postgres client tools (`psql`, `pg_dump`)
   - `netlify-cli` — deploys the static marketing site
+  - `doctl` — DigitalOcean CLI (droplet status and power cycles for the dokku hosts)
   - `orbstack` — Docker engine (provides the `docker` CLI)
   - `ffmpeg`, `yt-dlp` — media transcoding / downloads
   - `uv` — Python tool installer (used for spotDL)

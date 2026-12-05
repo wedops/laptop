@@ -14,6 +14,7 @@ brew "redis"       # local Redis for @wedops/zeus-redis + dependents
 brew "libpq"       # Postgres client libs/CLIs (psql, pg_dump) for athena/db work; keg-only
 brew "netlify-cli" # deploys the static marketing site
 brew "flyctl"      # fly.io CLI — deploys the client apps (portal, admin, site)
+brew "doctl"       # DigitalOcean CLI — droplet status, graphs and power cycles for the dokku hosts
 brew "ffmpeg"      # media transcoding — also yt-dlp's mux/encode backend
 brew "yt-dlp"      # video/audio downloader
 brew "uv"          # Python tool installer — installs spotdl (not in Homebrew) into ~/.local/bin
