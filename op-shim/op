@@ -1,0 +1,206 @@
+#!/bin/sh
+# op shim: sits first on PATH in front of the real 1Password CLI and answers read-only
+# calls from `once` (in-memory cache daemon). 1Password asks for Touch ID per terminal
+# session, and agent/tool shells get a fresh session on almost every command, so every
+# call that reaches the real op can prompt.
+#
+#   read, item get, document get          cached 12h
+#   item list, vault list, whoami         cached 10m (listings go stale fastest)
+#   inject                                rendered output cached 12h, keyed on the
+#                                         template's content; -o is written by the shim
+#   item/document/vault create|edit|delete, item move
+#                                         run directly; on success the cache generation is
+#                                         bumped so nothing cached before the write is served
+#   one-time passwords (--otp, ?attribute=otp), -o/--out-file on read/document get,
+#   and everything else                   run directly
+#
+# Global flags before the subcommand (`op --account X read …`) are moved after it, so the
+# call is recognised and shares an entry with `op read --account X …`.
+# `op --refresh <cmd>` skips the cache for that call and stores the fresh result.
+# once keys on argv + tenant only, so the tenant is $ONCE_TENANT + cache generation +
+# $OP_ACCOUNT (an env-selected account must not share entries with another account).
+#
+# Each call that reaches the real op (so may prompt) is logged, secret values redacted:
+#   tail -f ~/.local/state/op-shim/log        kinds: miss | write | pass
+
+self="$0"
+case "$self" in */*) ;; *) self="$(command -v -- "$0")" ;; esac
+self_dir="$(cd "$(dirname "$self")" && pwd -P)"
+self="$self_dir/${self##*/}"
+
+real=""
+oldIFS=$IFS; IFS=:
+for d in $PATH; do
+  [ -n "$d" ] && [ -x "$d/op" ] && [ ! -d "$d/op" ] || continue
+  [ "$(cd "$d" 2>/dev/null && pwd -P)" = "$self_dir" ] && continue
+  real="$d/op"; break
+done
+IFS=$oldIFS
+[ -z "$real" ] && [ -x /opt/homebrew/bin/op ] && real=/opt/homebrew/bin/op
+if [ -z "$real" ]; then echo "op shim: real op binary not found on PATH" >&2; exit 127; fi
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/op-shim"
+
+# Up to two calling process names (skipping once), e.g. "zsh<claude", for the log.
+callers() {
+  pid=$PPID names="" n=0 k=0
+  while [ "$n" -lt 2 ] && [ "$k" -lt 8 ] && [ "${pid:-0}" -gt 1 ]; do
+    k=$((k + 1))
+    info=$(ps -o ppid= -o comm= -p "$pid" 2>/dev/null) || break
+    set -f; set -- $info; set +f
+    [ $# -ge 2 ] || break
+    pid=$1; shift; comm=$*; comm=${comm##*/}
+    [ "$comm" = once ] && continue
+    names="$names${names:+<}$comm"; n=$((n + 1))
+  done
+  printf '%s' "${names:-?}"
+}
+
+# log KIND ARGS…: one line per call that reaches the real op. key=value arguments
+# (item create/edit field assignments) and --session tokens are redacted.
+log() {
+  kind=$1; shift
+  mkdir -p -m 700 "$state" 2>/dev/null || return 0
+  f="$state/log"
+  [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 1048576 ] && mv -f "$f" "$f.1"
+  line="op" prev=""
+  for a in "$@"; do
+    case "$prev" in
+      --session) a="<redacted>" ;;
+      --fields) ;;
+      *) case "$a" in
+           --session=*) a="--session=<redacted>" ;;
+           -*|op://*) ;;
+           *=*) a="${a%%=*}=<redacted>" ;;
+         esac ;;
+    esac
+    prev=$a
+    case "$a" in *" "*|"") a="'$a'" ;; esac
+    line="$line $a"
+  done
+  [ -n "${OP_ACCOUNT:-}" ] && line="$line  [OP_ACCOUNT=$OP_ACCOUNT]"
+  [ -n "${OP_SHIM_NOTE:-}" ] && line="$line  [$OP_SHIM_NOTE]"
+  printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$kind" "${OP_SHIM_FROM:-$(callers)}" "$line" >> "$f" 2>/dev/null
+  return 0
+}
+
+# Running as the command of a once miss (ours, or a wrapper such as an .envrc's
+# `once -- op read …`): this call is reaching the real op, so log it and run it
+# directly rather than adding a second cache layer.
+case "$(ps -o comm= -p "$PPID" 2>/dev/null)" in
+  once|*/once) log miss "$@"; exec "$real" "$@" ;;
+esac
+
+# Move leading global flags after the subcommand words and drop --refresh. Positional
+# parameters are only ever referenced by index inside eval, never interpolated.
+n=$# i=1 globals="" refresh=""
+while [ "$i" -le "$n" ]; do
+  eval "a=\${$i}"
+  case "$a" in
+    --refresh) refresh=--refresh ;;
+    --account|--config|--encoding|--format|--session)
+      globals="$globals \"\${$i}\""; i=$((i + 1))
+      [ "$i" -le "$n" ] && globals="$globals \"\${$i}\"" ;;
+    --account=*|--config=*|--encoding=*|--format=*|--session=*|--cache|--debug|--iso-timestamps|--no-color)
+      globals="$globals \"\${$i}\"" ;;
+    *) break ;;
+  esac
+  i=$((i + 1))
+done
+w=1
+if [ "$i" -le "$n" ]; then
+  eval "s1=\${$i}"
+  case "$s1" in item|document|vault) w=2 ;; esac
+fi
+order="" j=$i
+while [ "$j" -lt $((i + w)) ] && [ "$j" -le "$n" ]; do order="$order \"\${$j}\""; j=$((j + 1)); done
+order="$order$globals"
+while [ "$j" -le "$n" ]; do order="$order \"\${$j}\""; j=$((j + 1)); done
+eval "set -- $order"
+
+[ -z "${ONCE_TENANT:-}" ] && [ -r "$HOME/.config/once/tenant" ] && ONCE_TENANT="$(cat "$HOME/.config/once/tenant")"
+if ! command -v once >/dev/null 2>&1 || [ -z "${ONCE_TENANT:-}" ]; then
+  log pass "$@"; exec "$real" "$@"
+fi
+
+# One-time passwords change every 30s: never cache them.
+for a in "$@"; do
+  case "$a" in --otp|*attribute=otp*|*attribute=totp*) log pass "$@"; exec "$real" "$@" ;; esac
+done
+
+gen=$(cat "$state/gen" 2>/dev/null)
+case "$gen" in ''|*[!0-9]*) gen=0 ;; esac
+tenant="$ONCE_TENANT.g$gen${OP_ACCOUNT:+.a$OP_ACCOUNT}"
+
+cached() { ttl=$1; shift; exec once --ttl "$ttl" --no-dir --tenant "$tenant" $refresh -- "$self" "$@"; }
+
+writes_file() {
+  for a in "$@"; do case "$a" in -o|--out-file|--out-file=*) return 0 ;; esac; done
+  return 1
+}
+
+bump_gen() {
+  mkdir -p -m 700 "$state" 2>/dev/null
+  echo "$((gen + 1))" > "$state/gen.$$" && mv -f "$state/gen.$$" "$state/gen"
+}
+
+# op inject: copy the template to a content-addressed path (so the argv once keys on
+# changes exactly when the template does), cache the rendered output, and write -o here.
+# Returns only to fall back to the real op (unknown flag, unreadable input, or an
+# existing -o without -f, where op itself asks before overwriting).
+inject() {
+  shift
+  in="" out="" force="" mode=0600 acct=""
+  while [ $# -gt 0 ]; do
+    case "$1" in -i|--in-file|-o|--out-file|--file-mode|--account) [ $# -ge 2 ] || return 1 ;; esac
+    case "$1" in
+      -i|--in-file) in=$2; shift ;;
+      --in-file=*) in=${1#*=} ;;
+      -o|--out-file) out=$2; shift ;;
+      --out-file=*) out=${1#*=} ;;
+      -f|--force) force=1 ;;
+      --file-mode) mode=$2; shift ;;
+      --file-mode=*) mode=${1#*=} ;;
+      --account) acct=$2; shift ;;
+      --account=*) acct=${1#*=} ;;
+      *) return 1 ;;
+    esac
+    shift
+  done
+  [ -n "$in" ] && [ ! -r "$in" ] && return 1
+  [ -n "$out" ] && [ -e "$out" ] && [ -z "$force" ] && return 1
+  mkdir -p -m 700 "$state/inject" || return 1
+  find "$state/inject" -type f -mtime +7 -delete 2>/dev/null
+  src=$(mktemp "$state/inject/in.XXXXXX") || return 1
+  if [ -n "$in" ]; then
+    cat -- "$in" > "$src" || { rm -f "$src"; return 1; }
+  else
+    cat > "$src" || { rm -f "$src"; exit 1; }   # stdin is consumed: no falling back now
+  fi
+  sum=$(shasum -a 256 < "$src" 2>/dev/null | cut -c1-64)
+  [ -n "$sum" ] || sum=$(cksum < "$src" | tr ' ' '-')
+  tpl="$state/inject/$sum.tpl"
+  mv -f "$src" "$tpl" || exit 1
+  if [ -n "$acct" ]; then set -- inject --account "$acct" -i "$tpl"; else set -- inject -i "$tpl"; fi
+  export OP_SHIM_NOTE="template: ${in:-stdin}"   # for the miss log line
+  [ -n "$out" ] || cached 12h "$@"
+  tmp="$out.op-shim.$$"
+  umask 077
+  OP_SHIM_FROM=$(callers) once --ttl 12h --no-dir --tenant "$tenant" $refresh -- "$self" "$@" > "$tmp" \
+    || { rc=$?; rm -f "$tmp"; exit "$rc"; }
+  chmod "$mode" "$tmp" && mv -f "$tmp" "$out" || { rm -f "$tmp"; exit 1; }
+  exit 0
+}
+
+case "$1 ${2:-}" in
+  "read "*|"item get"|"document get") writes_file "$@" || cached 12h "$@" ;;
+  "item list"|"vault list"|"whoami "*) cached 10m "$@" ;;
+  "inject "*) inject "$@" ;;
+  "item create"|"item edit"|"item delete"|"item move"|"document create"|"document edit"|"document delete"|"vault create"|"vault edit"|"vault delete")
+    log write "$@"
+    "$real" "$@"; rc=$?
+    [ "$rc" -eq 0 ] && bump_gen
+    exit "$rc" ;;
+esac
+log pass "$@"
+exec "$real" "$@"

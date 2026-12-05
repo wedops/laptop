@@ -149,13 +149,17 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 8. Codesaver — passive code screensaver
+# 8. Codesaver — code screen saver
 # ---------------------------------------------------------------------------
 #
-# A small local tool that page-flips through a folder of source with syntax
-# highlighting — pleasant on an idle second monitor. Its launcher ships in the
-# repo; we symlink it onto PATH (~/.local/bin, wired in step 4) and install its
-# lone npm dependency (the highlight.js assets) so it runs fully offline.
+# A macOS screen saver that page-flips through a folder of source with syntax
+# highlighting (~/code by default — `codesaver folder <path>` to change it). We
+# symlink the `codesaver` command onto PATH (~/.local/bin, wired in step 4),
+# install its lone npm dependency (the highlight.js assets, so it runs fully
+# offline), and build Codesaver.saver into ~/Library/Screen Savers with the
+# Command Line Tools. It's rebuilt every run (a few seconds) so the installed
+# saver tracks this checkout. Choosing it in System Settings is the one manual
+# step (see the summary below).
 
 CODESAVER="$REPO_ROOT/codesaver"
 if [ -d "$CODESAVER" ]; then
@@ -163,9 +167,10 @@ if [ -d "$CODESAVER" ]; then
   if [ ! -d "$CODESAVER/node_modules/@highlightjs/cdn-assets" ]; then
     fancy_echo "Installing codesaver assets…"
     ( cd "$CODESAVER" && mise exec -- npm install --no-audit --no-fund )
-  else
-    fancy_echo "Codesaver already set up — 'codesaver <folder>' to run it."
   fi
+  fancy_echo "Building the Codesaver screen saver…"
+  "$CODESAVER/codesaver" install \
+    || echo "Codesaver screen saver build failed — 'codesaver <folder>' still runs it in a browser." >&2
 fi
 
 # ---------------------------------------------------------------------------
@@ -202,6 +207,60 @@ if ! grep -q 'wedops' "$AGENT_TOML"; then
 fi
 
 # ---------------------------------------------------------------------------
+# 10. 1Password CLI cache — op wrapper + once
+# ---------------------------------------------------------------------------
+#
+# 1Password asks for Touch ID once per terminal session, and editor/agent shells
+# (Claude Code included) start a fresh session for nearly every command — so a
+# busy day means dozens of prompts. op-shim/op is linked over `op` in
+# ~/.local/bin (ahead of Homebrew's on PATH, step 4): read-only calls (op read,
+# item get/list, inject, …) are answered from `once`, an in-memory cache that
+# keeps each result up to 12h; writes and everything else go straight to the
+# real op. Without once on PATH the wrapper passes every call through.
+#
+# once itself is an unmodified, reproducible build of github.com/alex0ptr/once
+# hosted as a release on this repo (upstream ships source only; the release
+# notes give the rebuild command). The download is refused unless it matches the
+# pinned SHA-256. once keys its cache on a per-machine secret in
+# ~/.config/once/tenant. A hand-installed ~/.local/bin/op (a file, not our
+# symlink) is left alone.
+
+ONCE_VERSION="v0.1.0"
+ONCE_SHA256="63a85e9316b99522f52c9750e9109347bc0b2cb969139b52bb688232baa4de26"
+ONCE_URL="https://github.com/wedops/laptop/releases/download/once-$ONCE_VERSION/once-$ONCE_VERSION-darwin-arm64"
+if command -v once >/dev/null 2>&1 || [ -x "$HOME/.local/bin/once" ]; then
+  fancy_echo "once already installed — skipping."
+elif [ "$(uname -m)" != "arm64" ]; then
+  fancy_echo "Skipping once (built for Apple Silicon only) — op calls won't be cached."
+else
+  fancy_echo "Installing once %s…" "$ONCE_VERSION"
+  ONCE_TMP="$(mktemp)"
+  if curl -fsSL -o "$ONCE_TMP" "$ONCE_URL" \
+     && [ "$(shasum -a 256 "$ONCE_TMP" | cut -d' ' -f1)" = "$ONCE_SHA256" ]; then
+    mkdir -p "$HOME/.local/bin"
+    install -m 755 "$ONCE_TMP" "$HOME/.local/bin/once"
+  else
+    echo "once download failed or didn't match its checksum — skipped; op calls won't be cached." >&2
+  fi
+  rm -f "$ONCE_TMP"
+fi
+
+ONCE_TENANT_FILE="$HOME/.config/once/tenant"
+if [ ! -s "$ONCE_TENANT_FILE" ]; then
+  mkdir -p "$(dirname "$ONCE_TENANT_FILE")"
+  ( umask 077; uuidgen > "$ONCE_TENANT_FILE" )
+  fancy_echo "Created %s (once cache key)." "$ONCE_TENANT_FILE"
+fi
+
+OP_LINK="$HOME/.local/bin/op"
+if [ -L "$OP_LINK" ] || [ ! -e "$OP_LINK" ]; then
+  mkdir -p "$(dirname "$OP_LINK")"
+  ln -sf "$REPO_ROOT/op-shim/op" "$OP_LINK"
+else
+  fancy_echo "%s is a hand-installed file — leaving it (the repo's copy is op-shim/op)." "$OP_LINK"
+fi
+
+# ---------------------------------------------------------------------------
 # Done
 # ---------------------------------------------------------------------------
 
@@ -219,6 +278,10 @@ cat <<'EOF'
 
   For browser autofill, enable the bundled extension in
   Safari → Settings → Extensions → "1Password".
+
+  Screen saver: System Settings → Screen Saver → "Codesaver" (under
+  Other). It pages through ~/code; point it elsewhere with
+  `codesaver folder <path>`.
 
   Then sign in and pull the workspace into ~/code (wedops + the Intensity
   Band and Assistie repos):

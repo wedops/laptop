@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Launch the code screensaver against a folder and open it fullscreen-ready.
-#   codesaver ~/yourbrand/admin
-#   codesaver ~/yourbrand/app --port 9000
+# codesaver — page-flips through a folder of source with syntax highlighting.
+#
+#   codesaver install [FOLDER]     build + install the macOS screen saver, then pick
+#                                  it in System Settings → Screen Saver
+#   codesaver folder [FOLDER]      show / set the folder the screen saver shows
+#   codesaver uninstall            remove the screen saver
+#   codesaver [FOLDER] [--port N]  run it in a browser tab instead (Ctrl+C stops)
 set -euo pipefail
 
 # Resolve through the symlink so we find server.py in the real install dir.
@@ -12,13 +16,66 @@ while [ -L "$SOURCE" ]; do
   [[ "$SOURCE" != /* ]] && SOURCE="$LDIR/$SOURCE"
 done
 DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
+
+# The screen saver reads its folder from here (first line); ~/code if unset.
+CONFIG="$HOME/.config/codesaver/folder"
+SAVER="$HOME/Library/Screen Savers/Codesaver.saver"
+
+saver_folder() {
+  local f=""
+  [ -f "$CONFIG" ] && { IFS= read -r f < "$CONFIG" || true; }
+  [ -n "$f" ] || f="$HOME/code"
+  case "$f" in "~") f="$HOME" ;; "~/"*) f="$HOME/${f#"~/"}" ;; esac
+  printf '%s\n' "$f"
+}
+
+set_folder() {
+  local f p
+  f="$(cd "$1" 2>/dev/null && pwd -P)" || { echo "codesaver: not a folder: $1" >&2; exit 1; }
+  # Screen savers can't ask for privacy access, so macOS silently blocks these.
+  for p in Documents Desktop Downloads "Library/Mobile Documents"; do
+    case "$f/" in "$HOME/$p/"*)
+      echo "codesaver: macOS won't let a screen saver read ~/$p — pick a folder outside it." >&2
+      exit 1 ;;
+    esac
+  done
+  mkdir -p "$(dirname "$CONFIG")"
+  printf '%s\n' "$f" > "$CONFIG"
+}
+
+describe_folder() {
+  local f; f="$(saver_folder)"
+  if [ -d "$f" ]; then echo "Screen saver shows: $f"
+  else echo "Screen saver shows: $f (doesn't exist yet — set one with: codesaver folder <path>)"; fi
+}
+
+case "${1:-}" in
+  install)
+    shift
+    if [ $# -gt 0 ]; then set_folder "$1"; fi
+    "$DIR/saver/build.sh"
+    describe_folder
+    echo "Turn it on: System Settings → Screen Saver → Codesaver (under Other)."
+    exit 0 ;;
+  folder)
+    shift
+    if [ $# -gt 0 ]; then set_folder "$1"; describe_folder; echo "(takes effect the next time it starts)"
+    else saver_folder; fi
+    exit 0 ;;
+  uninstall)
+    rm -rf "$SAVER"
+    echo "Removed $SAVER (folder setting kept in $CONFIG)."
+    exit 0 ;;
+esac
+
+# Browser mode.
 PORT=8777
 ROOT="$PWD"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="$2"; shift 2 ;;
-    -h|--help) echo "usage: codesaver [FOLDER] [--port N]"; exit 0 ;;
+    -h|--help) sed -n '2,8s/^# \{0,1\}//p' "$SOURCE"; exit 0 ;;
     *) ROOT="$1"; shift ;;
   esac
 done

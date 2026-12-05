@@ -106,6 +106,14 @@ const EXT_LANG = {
   yaml:'yaml', toml:'ini', md:'markdown', ex:'elixir', exs:'elixir',
 };
 
+// Screen saver mode (Codesaver.saver loads `?saver=1`): any input ends a screen
+// saver, so no key hints; a fresh theme each time it starts; and smaller type for
+// the thumbnail preview in System Settings (`&preview=1`).
+const PARAMS = new URLSearchParams(location.search);
+const SAVER = PARAMS.has('saver');
+if (SAVER) document.getElementById('hint').hidden = true;
+if (PARAMS.has('preview')) document.documentElement.style.setProperty('--code-size', '7px');
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const shuffle = a => { for (let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];} return a; };
 
@@ -116,7 +124,9 @@ const THEMES = [
   'stackoverflow-dark',
 ];
 const themeLink = document.getElementById('hljs-theme');
-let themeIdx = Math.max(0, THEMES.indexOf(localStorage.getItem('cs-theme') || 'night-owl'));
+let themeIdx = SAVER
+  ? (Math.random() * THEMES.length) | 0
+  : Math.max(0, THEMES.indexOf(localStorage.getItem('cs-theme') || 'night-owl'));
 
 function applyTheme() {
   const name = THEMES[themeIdx];
@@ -133,6 +143,7 @@ function applyTheme() {
     }
   };
   themeLink.href = '/vendor/styles/' + name + '.min.css';
+  if (SAVER) return;
   localStorage.setItem('cs-theme', name);
   flashTheme(name);
 }
@@ -211,7 +222,12 @@ async function fetchFilesResilient() {
 
 async function run() {
   let files = await fetchFilesResilient();
-  if (!files.length) { pathEl.textContent = 'no code files found'; return; }
+  if (!files.length) {
+    pathEl.textContent = SAVER
+      ? 'no code files found — pick a folder: codesaver folder <path>'
+      : 'no code files found';
+    return;
+  }
   shuffle(files);
 
   let fi = 0;

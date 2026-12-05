@@ -17,20 +17,13 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-CODE_EXT = {
-    ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".py", ".rb", ".go",
-    ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".hpp",
-    ".cs", ".php", ".sh", ".zsh", ".bash", ".lua", ".sql", ".html", ".css",
-    ".scss", ".sass", ".vue", ".svelte", ".json", ".yml", ".yaml", ".toml",
-    ".md", ".ex", ".exs", ".clj", ".hs", ".ml", ".r", ".dart", ".scala",
-}
-SKIP_DIRS = {
-    "node_modules", ".git", "dist", "build", ".next", ".nuxt", "out",
-    "vendor", "__pycache__", ".venv", "venv", "coverage", ".cache",
-    ".turbo", "target", "bin", "obj", ".idea", ".vscode",
-}
+# Which files to show — shared with the screen saver (saver/CodesaverView.m).
+with open(os.path.join(HERE, "filters.json"), encoding="utf-8") as _f:
+    _FILTERS = json.load(_f)
+CODE_EXT = set(_FILTERS["code_ext"])
+SKIP_DIRS = set(_FILTERS["skip_dirs"])
 # Skip absurdly large or minified files.
-MAX_BYTES = 200_000
+MAX_BYTES = _FILTERS["max_bytes"]
 
 
 def find_asset_dir():

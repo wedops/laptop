@@ -31,8 +31,9 @@ You'll be asked for your macOS password once. It's safe to run more than once �
 - Provisions **Node** via mise (latest LTS — Node 24+, what the repos require)
 - Installs **Claude Code** via Anthropic's native installer (into `~/.local/bin`)
 - Installs **spotDL** via `uv tool install` (Spotify links → tagged MP3s, matched on YouTube Music and downloaded with yt-dlp)
-- Installs **[codesaver](codesaver/)** — a passive code screensaver that page-flips through a folder of source with syntax highlighting; symlinks the `codesaver` command onto `PATH` and fetches its (offline) highlight.js assets
+- Installs **[codesaver](codesaver/)** — a macOS screen saver that page-flips through a folder of source (`~/code` by default) with syntax highlighting; builds `Codesaver.saver` locally with the Command Line Tools, symlinks the `codesaver` command onto `PATH`, and fetches its (offline) highlight.js assets. Turn it on in **System Settings → Screen Saver**
 - Points `~/.ssh/config` at the **1Password SSH agent** (so `git` uses your vault-stored key)
+- Links an **`op` wrapper** ([`op-shim/op`](op-shim/op)) into `~/.local/bin` that caches read-only 1Password CLI calls in [`once`](https://github.com/alex0ptr/once), so editor and agent shells don't ask for Touch ID on every command
 
 It does **not** touch any individual repo. Cloning a repo and authing is repo-specific — the script prints those next steps when it finishes.
 
@@ -42,6 +43,7 @@ Both secrets and SSH keys come from **1Password** rather than living on disk:
 
 - Each repo's committed `.envrc` holds an `op://…` *reference* (not the value); direnv resolves it through the 1Password CLI.
 - `mac` points `~/.ssh/config` at the 1Password SSH agent, so `git` over SSH uses your vault-stored key with a biometric tap — no private key on disk.
+- `op` goes through a caching wrapper ([`op-shim/op`](op-shim/op)): reads (`op read`, `item get`, `inject`) are cached in memory for up to 12h and listings for 10 minutes; any write clears the cache, `op --refresh …` forces a fresh read, and every call that reaches 1Password is logged to `~/.local/state/op-shim/log`.
 
 After the install finishes:
 

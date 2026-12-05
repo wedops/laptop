@@ -1,0 +1,16 @@
+{
+  "_comment": "Which files codesaver shows. Read by server.py (browser mode) and bundled into Codesaver.saver (screen saver mode), so both pick the same files.",
+  "code_ext": [
+    ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".py", ".rb", ".go",
+    ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".hpp",
+    ".cs", ".php", ".sh", ".zsh", ".bash", ".lua", ".sql", ".html", ".css",
+    ".scss", ".sass", ".vue", ".svelte", ".json", ".yml", ".yaml", ".toml",
+    ".md", ".ex", ".exs", ".clj", ".hs", ".ml", ".r", ".dart", ".scala"
+  ],
+  "skip_dirs": [
+    "node_modules", ".git", "dist", "build", ".next", ".nuxt", "out",
+    "vendor", "__pycache__", ".venv", "venv", "coverage", ".cache",
+    ".turbo", "target", "bin", "obj", ".idea", ".vscode"
+  ],
+  "max_bytes": 200000
+}
